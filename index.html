@@ -160,6 +160,7 @@
   .stage{
     position:relative;
     width:100%;max-width:620px;
+    aspect-ratio: 210 / 297;
     background:#fff;
     border:4px solid var(--ink);
     border-radius:24px;
@@ -168,7 +169,7 @@
     container-type:inline-size;
     touch-action:none;
   }
-  .stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none;pointer-events:none;}
+  .stage img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;pointer-events:none;}
 
   /* text boxes */
   .tbox{
@@ -587,7 +588,6 @@
     try{
       const canvas = await renderStageCanvas();
       const dataURL = canvas.toDataURL('image/jpeg', 0.95);
-      const landscape = canvas.width > canvas.height;
       iframe = document.createElement('iframe');
       iframe.setAttribute('aria-hidden','true');
       iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
@@ -597,11 +597,11 @@
       doc.write(
         '<!doctype html><html><head><meta charset="utf-8"><title>Gieskanne</title>'+
         '<style>'+
-          '@page{size:A4 '+(landscape?'landscape':'portrait')+';margin:0;}'+
+          '@page{size:A4 portrait;margin:0;}'+
           'html,body{margin:0;padding:0;background:#fff;}'+
           'body{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;}'+
-          'img{width:100%;height:100%;object-fit:contain;display:block;}'+
-          '@media print{html,body{width:'+(landscape?'297mm':'210mm')+';height:'+(landscape?'210mm':'297mm')+';}}'+
+          'img{width:100%;height:100%;object-fit:cover;display:block;}'+
+          '@media print{html,body{width:210mm;height:297mm;}}'+
         '</style></head><body><img alt="" src="'+dataURL+'"></body></html>'
       );
       doc.close();
@@ -632,16 +632,10 @@
       const canvas = await renderStageCanvas();
       const imgData = canvas.toDataURL('image/jpeg', 0.95);
       const { jsPDF } = window.jspdf;
-      const landscape = canvas.width > canvas.height;
-      const pdf = new jsPDF({ orientation: landscape ? 'landscape':'portrait', unit:'mm', format:'a4' });
+      const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const ratio = Math.min(pageW/canvas.width, pageH/canvas.height);
-      const w = canvas.width * ratio;
-      const h = canvas.height * ratio;
-      const x = (pageW - w) / 2;
-      const y = (pageH - h) / 2;
-      pdf.addImage(imgData,'JPEG', x, y, w, h);
+      pdf.addImage(imgData,'JPEG', 0, 0, pageW, pageH);
       pdf.save('Giesskanne.pdf');
     }catch(err){
       console.error(err);
