@@ -562,7 +562,62 @@
   });
   delBtn.addEventListener('click', ()=>{ if(selected) removeBox(selected); });
 
-  document.getElementById('printBtn').addEventListener('click', ()=>{ select(null); setTimeout(()=>window.print(), 60); });
+  async function renderStageCanvas(){
+    if(typeof html2canvas==='undefined') throw new Error('NO_HTML2CANVAS');
+    if(document.fonts && document.fonts.ready) await document.fonts.ready;
+    await new Promise(r=>setTimeout(r,80)); // let borders/selection clear
+    return html2canvas(stage, {
+      scale: 2,
+      backgroundColor:'#ffffff',
+      useCORS:true,
+      logging:false
+    });
+  }
+
+  const printBtn = document.getElementById('printBtn');
+  printBtn.addEventListener('click', async ()=>{
+    if(typeof html2canvas==='undefined'){
+      alert('Für die Druckansicht wird einmalig eine Internetverbindung gebraucht.');
+      return;
+    }
+    const original = printBtn.textContent;
+    printBtn.disabled = true; printBtn.textContent = '⏳ Druckansicht wird erstellt…';
+    select(null);
+    let iframe;
+    try{
+      const canvas = await renderStageCanvas();
+      const dataURL = canvas.toDataURL('image/jpeg', 0.95);
+      const landscape = canvas.width > canvas.height;
+      iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden','true');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentDocument;
+      doc.open();
+      doc.write(
+        '<!doctype html><html><head><meta charset="utf-8"><title>Gieskanne</title>'+
+        '<style>'+
+          '@page{size:A4 '+(landscape?'landscape':'portrait')+';margin:0;}'+
+          'html,body{margin:0;padding:0;background:#fff;}'+
+          'body{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;}'+
+          'img{width:100%;height:100%;object-fit:contain;display:block;}'+
+          '@media print{html,body{width:'+(landscape?'297mm':'210mm')+';height:'+(landscape?'210mm':'297mm')+';}}'+
+        '</style></head><body><img alt="" src="'+dataURL+'"></body></html>'
+      );
+      doc.close();
+      const img = doc.querySelector('img');
+      await new Promise(r=>{ if(img.complete) r(); else { img.onload=r; img.onerror=r; } });
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(()=>{ if(iframe) iframe.remove(); }, 1500);
+    }catch(err){
+      console.error(err);
+      if(iframe) iframe.remove();
+      alert('Hoppla, die Druckansicht konnte nicht erstellt werden.');
+    }finally{
+      printBtn.disabled = false; printBtn.textContent = original;
+    }
+  });
 
   const pdfBtn = document.getElementById('pdfBtn');
   pdfBtn.addEventListener('click', async ()=>{
@@ -574,23 +629,19 @@
     pdfBtn.disabled = true; pdfBtn.textContent = '⏳ PDF wird erstellt…';
     select(null);
     try{
-      if(document.fonts && document.fonts.ready) await document.fonts.ready;
-      await new Promise(r=>setTimeout(r,80)); // let borders/selection clear
-      const canvas = await html2canvas(stage, {
-        scale: 2,
-        backgroundColor:'#ffffff',
-        useCORS:true,
-        logging:false
-      });
+      const canvas = await renderStageCanvas();
       const imgData = canvas.toDataURL('image/jpeg', 0.95);
       const { jsPDF } = window.jspdf;
-      const pdf = new jsPDF({
-        orientation: canvas.width > canvas.height ? 'landscape':'portrait',
-        unit:'px',
-        format:[canvas.width, canvas.height],
-        hotfixes:['px_scaling']
-      });
-      pdf.addImage(imgData,'JPEG',0,0,canvas.width,canvas.height);
+      const landscape = canvas.width > canvas.height;
+      const pdf = new jsPDF({ orientation: landscape ? 'landscape':'portrait', unit:'mm', format:'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const ratio = Math.min(pageW/canvas.width, pageH/canvas.height);
+      const w = canvas.width * ratio;
+      const h = canvas.height * ratio;
+      const x = (pageW - w) / 2;
+      const y = (pageH - h) / 2;
+      pdf.addImage(imgData,'JPEG', x, y, w, h);
       pdf.save('Giesskanne.pdf');
     }catch(err){
       console.error(err);
